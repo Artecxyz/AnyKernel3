@@ -35,13 +35,23 @@ show_progress() { echo "progress $1 $2" >> /proc/self/fd/$OUTFD; }
 file_getprop() { grep "^$2=" "$1" | tail -n1 | cut -d= -f2-; }
 find_slot() {
   local slot=$(getprop ro.boot.slot_suffix 2>/dev/null);
-  [ "$slot" ] || slot=$(grep -o 'androidboot.slot_suffix=.*$' /proc/cmdline | cut -d\  -f1 | cut -d= -f2);
+  [ "$slot" ] || slot=$(grep -o 'androidboot\.slot_suffix=[^ ]*' /proc/cmdline 2>/dev/null | head -n1 | cut -d= -f2);
+  [ "$slot" ] || slot=$(grep -o 'androidboot\.slot_suffix = "[^"]*"' /proc/bootconfig 2>/dev/null | head -n1 | cut -d\" -f2);
   if [ ! "$slot" ]; then
     slot=$(getprop ro.boot.slot 2>/dev/null);
-    [ "$slot" ] || slot=$(grep -o 'androidboot.slot=.*$' /proc/cmdline | cut -d\  -f1 | cut -d= -f2);
-    [ "$slot" ] && slot=_$slot;
+    [ "$slot" ] || slot=$(grep -o 'androidboot\.slot=[^ ]*' /proc/cmdline 2>/dev/null | head -n1 | cut -d= -f2);
+    [ "$slot" ] || slot=$(grep -o 'androidboot\.slot = "[^"]*"' /proc/bootconfig 2>/dev/null | head -n1 | cut -d\" -f2);
   fi;
-  [ "$slot" == "normal" ] && unset slot;
+  if [ ! "$slot" ]; then
+    case $(bootctl get-current-slot 2>/dev/null) in
+      0) slot=_a;;
+      1) slot=_b;;
+    esac;
+  fi;
+  case "$slot" in
+    a|b) slot="_$slot";;
+    normal) unset slot;;
+  esac;
   [ "$slot" ] && echo "$slot";
 }
 setup_mountpoint() {
@@ -555,6 +565,7 @@ ui_print " " "AnyKernel3 by osm0sis @ xda-developers" " ";
 grep -oE 'AK_BASE.*' META-INF/com/google/android/updater-script >&2;
 ui_print " ";
 
+export AK_SLOT="$(find_slot)";
 setup_env;
 
 do_devicecheck;

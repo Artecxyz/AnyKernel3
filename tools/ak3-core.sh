@@ -221,7 +221,7 @@ repack_ramdisk() {
     magiskboot cpio ramdisk-new.cpio test;
     magisk_patched=$?;
   fi;
-  [ "$magisk_patched" -eq 1 ] && magiskboot cpio ramdisk-new.cpio "extract .backup/.magisk $SPLITIMG/.magisk";
+  [ "$magisk_patched" == 1 ] && magiskboot cpio ramdisk-new.cpio "extract .backup/.magisk $SPLITIMG/.magisk";
   if [ "$comp" ]; then
     magiskboot compress=$comp ramdisk-new.cpio;
     if [ $? != 0 ] && $comp --help 2>/dev/null; then
@@ -326,7 +326,7 @@ flash_boot() {
           magiskboot cpio ramdisk.cpio test;
           magisk_patched=$?;
         fi;
-        if [ "$magisk_patched" -eq 1 ]; then
+        if [ "$magisk_patched" == 1 ]; then
           ui_print " " "Magisk detected! Patching kernel so reflashing Magisk is not necessary...";
           comp=$(magiskboot decompress kernel 2>&1 | grep -vE 'raw|zimage' | sed -n 's;.*\[\(.*\)\];\1;p');
           (magiskboot split $kernel || magiskboot decompress $kernel kernel) 2>/dev/null;
@@ -826,13 +826,24 @@ setup_ak() {
   case $IS_SLOT_DEVICE in
     1|auto)
       SLOT=$(getprop ro.boot.slot_suffix 2>/dev/null);
-      [ "$SLOT" ] || SLOT=$(grep -o 'androidboot.slot_suffix=.*$' /proc/cmdline | cut -d\  -f1 | cut -d= -f2);
+      [ "$SLOT" ] || SLOT="$AK_SLOT";
+      [ "$SLOT" ] || SLOT=$(grep -o 'androidboot\.slot_suffix=[^ ]*' /proc/cmdline 2>/dev/null | head -n1 | cut -d= -f2);
+      [ "$SLOT" ] || SLOT=$(grep -o 'androidboot\.slot_suffix = "[^"]*"' /proc/bootconfig 2>/dev/null | head -n1 | cut -d\" -f2);
       if [ ! "$SLOT" ]; then
         SLOT=$(getprop ro.boot.slot 2>/dev/null);
-        [ "$SLOT" ] || SLOT=$(grep -o 'androidboot.slot=.*$' /proc/cmdline | cut -d\  -f1 | cut -d= -f2);
-        [ "$SLOT" ] && SLOT=_$SLOT;
+        [ "$SLOT" ] || SLOT=$(grep -o 'androidboot\.slot=[^ ]*' /proc/cmdline 2>/dev/null | head -n1 | cut -d= -f2);
+        [ "$SLOT" ] || SLOT=$(grep -o 'androidboot\.slot = "[^"]*"' /proc/bootconfig 2>/dev/null | head -n1 | cut -d\" -f2);
       fi;
-      [ "$SLOT" == "normal" ] && unset SLOT;
+      if [ ! "$SLOT" ]; then
+        case $(bootctl get-current-slot 2>/dev/null) in
+          0) SLOT=_a;;
+          1) SLOT=_b;;
+        esac;
+      fi;
+      case "$SLOT" in
+        a|b) SLOT="_$SLOT";;
+        normal) unset SLOT;;
+      esac;
       if [ "$SLOT" ]; then
         if [ -d /postinstall/tmp -a ! "$SLOT_SELECT" ]; then
           SLOT_SELECT=inactive;
@@ -923,6 +934,8 @@ setup_ak() {
             target=/dev/block/platform/*/*/by-name/$part;
           elif [ -e /dev/$part ]; then
             target=/dev/$part;
+          else
+            target=$(find /dev/block -name "$part" 2>/dev/null | head -n1);
           fi;
           [ "$target" ] && break 2;
         done;

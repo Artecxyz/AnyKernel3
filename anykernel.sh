@@ -37,19 +37,21 @@ no_magisk_check=1
 ## (leave the value empty to disable this check)
 min_kernel_version=6.6.77
 
-## "Linux version 6.6.77-android14-11-g7f2a3b1c ..." -> "6.6.77"
-kernel_version=$(cat /proc/version | awk -F '-' '{print $1}' | awk '{print $3}')
+if [ -n "$min_kernel_version" ]; then
+  ## "6.6.77-android14-11-g7f2a3b1c ..." -> "6.6.77"
+  kernel_version=$(uname -r | awk -F '-' '{print $1}')
 
-## convert x.y.z into a single number so it can be compared: 6.6.77 -> 600060077
-kernel_ver=$(echo "$kernel_version" | awk -F. '{printf "%d%04d%04d", $1, $2, $3}')
-min_ver=$(echo "$min_kernel_version" | awk -F. '{printf "%d%04d%04d", $1, $2, $3}')
+  ## convert x.y.z into a single number so it can be compared: 6.6.77 -> 600060077
+  kernel_ver=$(echo "$kernel_version" | awk -F. '{printf "%d%04d%04d", $1, $2, $3}')
+  min_ver=$(echo "$min_kernel_version" | awk -F. '{printf "%d%04d%04d", $1, $2, $3}')
 
-[ "$kernel_ver" -ge "$min_ver" ] && ksu_supported=true || ksu_supported=false
+  [ "$kernel_ver" -ge "$min_ver" ] && ksu_supported=true || ksu_supported=false
 
-ui_print " " "-> Kernel version: ${kernel_version:-unknown} (min. $min_kernel_version)"
-ui_print " " "-> ksu_supported: $ksu_supported"
-$ksu_supported && ui_print " " "-> Kernel compatible!"
-$ksu_supported || abort "-> Kernel ${kernel_version:-unknown} is not compatible, requires $min_kernel_version or newer."
+  ui_print " " "-> Kernel version: ${kernel_version:-unknown} (min. $min_kernel_version)"
+  ui_print " " "-> ksu_supported: $ksu_supported"
+  $ksu_supported && ui_print " " "-> Kernel compatible!"
+  $ksu_supported || abort "-> Kernel ${kernel_version:-unknown} is not compatible, requires $min_kernel_version or newer."
+fi
 
 # boot install
 split_boot
